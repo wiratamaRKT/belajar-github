@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Cyber-Synth & Audio Visualizer</title>
+    <!-- Tailwind CSS untuk tata letak responsif dan modern -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Inter & Space Grotesk untuk nuansa futuristik -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+    <!-- Tone.js untuk sintesis audio tanpa file eksternal -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- FontAwesome untuk ikon -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #05050a;
+            color: #ffffff;
+            overflow-x: hidden;
+            user-select: none;
+        }
+        .font-cyber {
+            font-family: 'Space Grotesk', sans-serif;
+        }
+        /* Efek cahaya neon */
+        .neon-border {
+            box-shadow: 0 0 15px rgba(0, 243, 255, 0.3), inset 0 0 10px rgba(0, 243, 255, 0.1);
+            border: 1px solid rgba(0, 243, 255, 0.4);
+        }
+        .neon-text-cyan {
+            text-shadow: 0 0 10px rgba(0, 243, 255, 0.8), 0 0 20px rgba(0, 243, 255, 0.4);
+        }
+        .neon-text-pink {
+            text-shadow: 0 0 10px rgba(255, 0, 128, 0.8), 0 0 20px rgba(255, 0, 128, 0.4);
+        }
+        /* Kustomisasi tombol tuts piano */
+        .piano-key {
+            transition: all 0.08s ease;
+        }
+        .piano-key:active, .piano-key.active {
+            transform: translateY(4px) scale(0.98);
+            background: linear-gradient(180deg, #00f3ff 0%, #0066ff 100%) !important;
+            box-shadow: 0 0 25px #00f3ff;
+            border-color: #ffffff;
+        }
+        .piano-key-black:active, .piano-key-black.active {
+            background: linear-gradient(180deg, #ff0080 0%, #7928ca 100%) !important;
+            box-shadow: 0 0 25px #ff0080;
+        }
+        /* Animasi pulse halus */
+        @keyframes pulseGlow {
+            0%, 100% { opacity: 0.8; }
+            50% { opacity: 1; }
+        }
+        .animate-glow {
+            animation: pulseGlow 3s infinite;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between relative">
+
+    <!-- Latar Belakang Canvas Interaktif (Partikel & Gelombang Audio) -->
+    <div class="fixed inset-0 z-0 pointer-events-auto" id="canvas-container">
+        <canvas id="visualizerCanvas"></canvas>
+    </div>
+
+    <!-- Overlay Mulai Audio (Diperlukan oleh kebijakan browser untuk Web Audio API) -->
+    <div id="startOverlay" class="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center transition-opacity duration-500">
+        <div class="max-w-md w-full bg-slate-900/80 p-8 rounded-3xl neon-border">
+            <div class="w-20 h-20 mx-auto mb-6 rounded-2xl bg-gradient-to-tr from-cyan-500 to-fuchsia-600 flex items-center justify-center shadow-lg shadow-cyan-500/30">
+                <i class="fa-solid fa-wave-square text-4xl text-white"></i>
+            </div>
+            <h1 class="text-3xl font-cyber font-bold mb-2 tracking-wider neon-text-cyan">CYBER-SYNTH 3000</h1>
+            <p class="text-slate-400 text-sm mb-8 leading-relaxed">
+                Sentuh layar, gerakkan kursor, atau mainkan tuts synthesizer untuk menciptakan musik elektronik dan ledakan partikel neon secara real-time.
+            </p>
+            <button id="startBtn" class="w-full py-4 px-6 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold tracking-wide shadow-lg shadow-cyan-500/40 transition transform hover:scale-105 active:scale-95 flex items-center justify-center gap-3">
+                <i class="fa-solid fa-power-off"></i> AKTIFKAN SISTEM AUDIO
+            </button>
+        </div>
+    </div>
+
+    <!-- Kotak Pesan Notifikasi (Pengganti alert) -->
+    <div id="toastBox" class="fixed top-20 left-1/2 transform -translate-x-1/2 z-40 bg-slate-900/90 border border-cyan-400 text-cyan-300 px-6 py-3 rounded-full text-sm font-semibold shadow-lg transition-all duration-300 opacity-0 pointer-events-none">
+        Mode Visual Diubah!
+    </div>
+
+    <!-- Header / Panel Kontrol Atas -->
+    <header class="relative z-10 w-full p-4 sm:p-6 flex flex-wrap items-center justify-between gap-4 bg-gradient-to-b from-black/80 to-transparent">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400 to-fuchsia-600 flex items-center justify-center shadow-md shadow-fuchsia-500/30">
+                <i class="fa-solid fa-music text-white"></i>
+            </div>
+            <div>
+                <h1 class="font-cyber text-xl sm:text-2xl font-bold tracking-wider text-white neon-text-cyan">CYBER-SYNTH</h1>
+                <p class="text-xs text-cyan-300/70">Interactive Audio-Visual Engine</p>
+            </div>
+        </div>
+
+        <!-- Kontrol Mode & Efek -->
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+            <button id="arpToggleBtn" class="px-4 py-2 rounded-xl bg-slate-900/80 border border-slate-700 hover:border-fuchsia-500 text-xs sm:text-sm font-semibold text-slate-300 transition flex items-center gap-2">
+                <i class="fa-solid fa-robot text-fuchsia-400"></i>
+                <span>Auto-Beat: <strong id="arpStatus" class="text-slate-500">OFF</strong></span>
+            </button>
+
+            <button id="visualModeBtn" class="px-4 py-2 rounded-xl bg-slate-900/80 border border-slate-700 hover:border-cyan-400 text-xs sm:text-sm font-semibold text-cyan-300 transition flex items-center gap-2">
+                <i class="fa-solid fa-eye"></i>
+                <span id="visualModeText">Mode: Nebula</span>
+            </button>
+
+            <button id="waveTypeBtn" class="px-4 py-2 rounded-xl bg-slate-900/80 border border-slate-700 hover:border-amber-400 text-xs sm:text-sm font-semibold text-amber-300 transition flex items-center gap-2">
+                <i class="fa-solid fa-sliders"></i>
+                <span id="waveTypeText">Synth: Sawtooth</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Area Tengah (Petunjuk Interaksi Kanvas) -->
+    <main class="relative z-10 flex-grow flex flex-col items-center justify-center pointer-events-none px-4 text-center">
+        <div class="bg-black/30 backdrop-blur-sm px-5 py-2 rounded-full border border-white/10 text-xs sm:text-sm text-slate-300 animate-glow">
+            <i class="fa-solid fa-hand-pointer text-cyan-400 mr-2"></i>
+            Sentuh / geser layar di mana saja untuk memicu ledakan partikel & melodi!
+        </div>
+    </main>
+
+    <!-- Panel Synthesizer Bawah (Tuts Piano Interaktif) -->
+    <footer class="relative z-10 w-full max-w-4xl mx-auto p-4 sm:p-6">
+        <div class="bg-slate-950/85 backdrop-blur-xl p-4 sm:p-6 rounded-3xl neon-border shadow-2xl">
+            <div class="flex items-center justify-between mb-4 text-xs text-slate-400">
+                <span class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                    SYNTH KEYBOARD (Klik / Sentuh / Tombol A-K)
+                </span>
+                <span id="currentNoteDisplay" class="font-cyber text-cyan-400 font-bold text-sm">NADA: -</span>
+            </div>
+
+            <!-- Container Tuts Piano Responsif -->
+            <div id="keyboard" class="relative h-36 sm:h-44 flex gap-1.5 sm:gap-2 select-none">
+                <!-- Tuts akan di-generate secara dinamis oleh JavaScript agar presisi -->
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // ==========================================
+        // 1. INISIALISASI AUDIO ENGINE (TONE.JS)
+        // ==========================================
+        let synth, bassSynth, analyser, beatLoop;
+        let isAudioStarted = false;
+        let isArpPlaying = false;
+        const waveTypes = ['fatsawtooth', 'fattriangle', 'fatsquare', 'sine'];
+        const waveNames = ['Sawtooth', 'Triangle', 'Square', 'Pure Sine'];
+        let currentWaveIndex = 0;
+
+        // Skala nada Pentatonik Minor Cyber (selalu terdengar harmonis saat disentuh acak)
+        const cyberScale = ['C3', 'D#3', 'F3', 'G3', 'A#3', 'C4', 'D#4', 'F4', 'G4', 'A#4', 'C5'];
+
+        // Konfigurasi tuts piano
+        const pianoKeys = [
+            { note: 'C4', label: 'C', keyChar: 'A', type: 'white' },
+            { note: 'C#4', label: 'C#', keyChar: 'W', type: 'black' },
+            { note: 'D4', label: 'D', keyChar: 'S', type: 'white' },
+            { note: 'D#4', label: 'D#', keyChar: 'E', type: 'black' },
+            { note: 'E4', label: 'E', keyChar: 'D', type: 'white' },
+            { note: 'F4', label: 'F', keyChar: 'F', type: 'white' },
+            { note: 'F#4', label: 'F#', keyChar: 'T', type: 'black' },
+            { note: 'G4', label: 'G', keyChar: 'G', type: 'white' },
+            { note: 'G#4', label: 'G#', keyChar: 'Y', type: 'black' },
+            { note: 'A4', label: 'A', keyChar: 'H', type: 'white' },
+            { note: 'A#4', label: 'A#', keyChar: 'U', type: 'black' },
+            { note: 'B4', label: 'B', keyChar: 'J', type: 'white' },
+            { note: 'C5', label: 'C5', keyChar: 'K', type: 'white' }
+        ];
+
+        async function initAudio() {
+            try {
+                await Tone.start();
+
+                // Efek Reverb & Delay agar suara terdengar megah seperti konser cyberpunk
+                const reverb = new Tone.Reverb({ decay: 2.5, wet: 0.35 }).toDestination();
+                const delay = new Tone.FeedbackDelay("8n", 0.25).connect(reverb);
+
+                // Synthesizer Utama
+                synth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: waveTypes[currentWaveIndex] },
+                    envelope: { attack: 0.02, decay: 0.2, sustain: 0.4, release: 0.8 }
+                }).connect(delay);
+                synth.volume.value = -6;
+
+                // Bass Synth untuk Auto-Beat
+                bassSynth = new Tone.MembraneSynth({
+                    pitchDecay: 0.05,
+                    octaves: 4,
+                    oscillator: { type: "sine" }
+                }).toDestination();
+                bassSynth.volume.value = -4;
+
+                // Analyser untuk membaca gelombang audio secara real-time ke Visual Canvas
+                analyser = new Tone.Analyser("waveform", 128);
+                Tone.Destination.connect(analyser);
+
+                // Loop Auto-Beat (Arpeggiator & Kick)
+                const bassNotes = ['C2', 'C2', 'G1', 'A#1'];
+                let step = 0;
+                beatLoop = new Tone.Loop((time) => {
+                    const note = bassNotes[step % bassNotes.length];
+                    bassSynth.triggerAttackRelease(note, "8n", time);
+
+                    // Efek visual setiap ketukan bass
+                    Tone.Draw.schedule(() => {
+                        spawnShockwave(canvas.width / 2, canvas.height / 2, '#ff0080');
+                    }, time);
+
+                    step++;
+                }, "4n");
+
+                Tone.Transport.bpm.value = 124;
+                isAudioStarted = true;
+                showToast("Sistem Audio Aktif! Siap dimainkan.");
+            } catch (err) {
+                console.error("Gagal memulai audio:", err);
+                showToast("Gagal menginisialisasi audio.");
+            }
+        }
+
+        // Fungsi memainkan nada
+        function playNote(note, x = null, y = null) {
+            if (!isAudioStarted || !synth) return;
+            synth.triggerAttackRelease(note, "8n");
+            document.getElementById('currentNoteDisplay').innerText = `NADA: ${note}`;
+
+            // Picu ledakan partikel di koordinat layar
+            const posX = x !== null ? x : Math.random() * canvas.width;
+            const posY = y !== null ? y : canvas.height * 0.45;
+            const colors = ['#00f3ff', '#ff0080', '#7928ca', '#00ff88', '#ffbe0b'];
+            const randomColor = colors[Math.floor(Math.random() * colors.length)];
+
+            createExplosion(posX, posY, randomColor, 25);
+        }
+
+        // ==========================================
+        // 2. PEMBUATAN TUTS PIANO INTERAKTIF
+        // ==========================================
+        const keyboardContainer = document.getElementById('keyboard');
+        const keyElements = {};
+
+        function buildKeyboard() {
+            keyboardContainer.innerHTML = '';
+            pianoKeys.forEach((k) => {
+                const btn = document.createElement('button');
+                const isBlack = k.type === 'black';
+
+                if (isBlack) {
+                    btn.className = 'piano-key piano-key-black flex-1 h-2/3 bg-slate-900 border border-slate-700 rounded-b-xl z-10 flex flex-col justify-end items-center pb-2 text-[10px] sm:text-xs font-bold text-fuchsia-400 shadow-lg cursor-pointer';
+                } else {
+                    btn.className = 'piano-key flex-1 h-full bg-slate-100/95 hover:bg-white border border-slate-300 rounded-b-2xl flex flex-col justify-end items-center pb-3 text-xs sm:text-sm font-bold text-slate-800 shadow-md cursor-pointer';
+                }
+
+                btn.innerHTML = `
+                    <span>${k.label}</span>
+                    <span class="text-[9px] opacity-50 mt-0.5 hidden sm:inline">[${k.keyChar}]</span>
+                `;
+
+                // Event Mouse & Touch
+                const trigger = (e) => {
+                    e.preventDefault();
+                    const rect = btn.getBoundingClientRect();
+                    playNote(k.note, rect.left + rect.width / 2, rect.top);
+                    btn.classList.add('active');
+                    setTimeout(() => btn.classList.remove('active'), 150);
+                };
+
+                btn.addEventListener('mousedown', trigger);
+                btn.addEventListener('touchstart', trigger, { passive: false });
+
+                keyboardContainer.appendChild(btn);
+                keyElements[k.keyChar.toLowerCase()] = { btn, note: k.note };
+            });
+        }
+        buildKeyboard();
+
+        // Dukungan Keyboard Fisik (A-K)
+        window.addEventListener('keydown', (e) => {
+            if (e.repeat) return;
+            const keyData = keyElements[e.key.toLowerCase()];
+            if (keyData) {
+                const rect = keyData.btn.getBoundingClientRect();
+                playNote(keyData.note, rect.left + rect.width / 2, rect.top);
+                keyData.btn.classList.add('active');
+                setTimeout(() => keyData.btn.classList.remove('active'), 150);
+            }
+        });
+
+        // ==========================================
+        // 3. VISUALIZER ENGINE (HTML5 CANVAS)
+        // ==========================================
+        const canvas = document.getElementById('visualizerCanvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+        let shockwaves = [];
+        let visualMode = 0; // 0: Nebula Partikel, 1: Cyber Matrix Grid, 2: Circular Spectrum
+        const visualModeNames = ['Nebula', 'Cyber Ring', 'Hyper Pulse'];
+
+        // Responsif Canvas saat ukuran layar berubah
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        class Particle {
+            constructor(x, y, color, speedMultiplier = 1) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                const angle = Math.random() * Math.PI * 2;
+                const speed = (Math.random() * 5 + 1.5) * speedMultiplier;
+                this.vx = Math.cos(angle) * speed;
+                this.vy = Math.sin(angle) * speed;
+                this.size = Math.random() * 4 + 1.5;
+                this.alpha = 1;
+                this.decay = Math.random() * 0.02 + 0.012;
+            }
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vx *= 0.97;
+                this.vy *= 0.97;
+                this.alpha -= this.decay;
+            }
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, this.alpha);
+                ctx.fillStyle = this.color;
+                ctx.shadowBlur = 12;
+                ctx.shadowColor = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        class Shockwave {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.radius = 10;
+                this.alpha = 0.8;
+            }
+            update() {
+                this.radius += 6;
+                this.alpha -= 0.02;
+            }
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, this.alpha);
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = 3;
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        function createExplosion(x, y, color, count = 20) {
+            for (let i = 0; i < count; i++) {
+                particles.push(new Particle(x, y, color));
+            }
+            spawnShockwave(x, y, color);
+        }
+
+        function spawnShockwave(x, y, color) {
+            shockwaves.push(new Shockwave(x, y, color));
+        }
+
+        // Interaksi Sentuhan & Gerakan Mouse pada Kanvas
+        let lastInteractionTime = 0;
+        function handleCanvasInteraction(x, y, triggerSound = false) {
+            const colors = ['#00f3ff', '#ff0080', '#00ff88'];
+            const color = colors[Math.floor(Math.random() * colors.length)];
+            particles.push(new Particle(x, y, color, 0.7));
+
+            if (triggerSound && isAudioStarted) {
+                const now = Date.now();
+                if (now - lastInteractionTime > 120) {
+                    // Petakan posisi X layar ke nada dalam skala Cyber
+                    const noteIndex = Math.floor((x / canvas.width) * cyberScale.length);
+                    const safeIndex = Math.max(0, Math.min(cyberScale.length - 1, noteIndex));
+                    playNote(cyberScale[safeIndex], x, y);
+                    lastInteractionTime = now;
+                }
+            }
+        }
+
+        canvas.addEventListener('mousemove', (e) => {
+            handleCanvasInteraction(e.clientX, e.clientY, e.buttons === 1);
+        });
+        canvas.addEventListener('mousedown', (e) => {
+            handleCanvasInteraction(e.clientX, e.clientY, true);
+        });
+        canvas.addEventListener('touchmove', (e) => {
+            const touch = e.touches[0];
+            handleCanvasInteraction(touch.clientX, touch.clientY, true);
+        }, { passive: true });
+        canvas.addEventListener('touchstart', (e) => {
+            const touch = e.touches[0];
+            handleCanvasInteraction(touch.clientX, touch.clientY, true);
+        }, { passive: true });
+
+        // Loop Animasi Utama
+        function animate() {
+            // Efek jejak (trail) transparan
+            ctx.fillStyle = 'rgba(5, 5, 10, 0.22)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Gambar Gelombang Audio Real-Time jika aktif
+            if (isAudioStarted && analyser) {
+                const values = analyser.getValue();
+                const centerX = canvas.width / 2;
+                const centerY = canvas.height * 0.42;
+
+                ctx.save();
+                ctx.lineWidth = 2.5;
+                ctx.strokeStyle = visualMode === 1 ? '#ff0080' : '#00f3ff';
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = ctx.strokeStyle;
+                ctx.beginPath();
+
+                if (visualMode === 0 || visualMode === 2) {
+                    // Gelombang Horizontal / Hyper Pulse
+                    const sliceWidth = canvas.width / values.length;
+                    let x = 0;
+                    for (let i = 0; i < values.length; i++) {
+                        const v = values[i] * (visualMode === 2 ? 280 : 160);
+                        const y = centerY + v;
+                        if (i === 0) ctx.moveTo(x, y);
+                        else ctx.lineTo(x, y);
+                        x += sliceWidth;
+                    }
+                } else if (visualMode === 1) {
+                    // Cyber Ring Melingkar
+                    const baseRadius = Math.min(canvas.width, canvas.height) * 0.16;
+                    for (let i = 0; i < values.length; i++) {
+                        const angle = (i / values.length) * Math.PI * 2;
+                        const amp = values[i] * 120;
+                        const r = baseRadius + amp;
+                        const x = centerX + Math.cos(angle) * r;
+                        const y = centerY + Math.sin(angle) * r;
+                        if (i === 0) ctx.moveTo(x, y);
+                        else ctx.lineTo(x, y);
+                    }
+                    ctx.closePath();
+                }
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Update & Gambar Shockwaves
+            for (let i = shockwaves.length - 1; i >= 0; i--) {
+                shockwaves[i].update();
+                shockwaves[i].draw();
+                if (shockwaves[i].alpha <= 0) shockwaves.splice(i, 1);
+            }
+
+            // Update & Gambar Partikel
+            for (let i = particles.length - 1; i >= 0; i--) {
+                particles[i].update();
+                particles[i].draw();
+                if (particles[i].alpha <= 0) particles.splice(i, 1);
+            }
+
+            // Hubungkan partikel berdekatan dengan garis konstelasi neon
+            for (let i = 0; i < particles.length; i++) {
+                for (let j = i + 1; j < particles.length; j++) {
+                    const dx = particles[i].x - particles[j].x;
+                    const dy = particles[i].y - particles[j].y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist < 75) {
+                        ctx.save();
+                        ctx.strokeStyle = particles[i].color;
+                        ctx.globalAlpha = (1 - dist / 75) * 0.25;
+                        ctx.lineWidth = 1;
+                        ctx.beginPath();
+                        ctx.moveTo(particles[i].x, particles[i].y);
+                        ctx.lineTo(particles[j].x, particles[j].y);
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+                }
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        // ==========================================
+        // 4. KONTROL TOMBOL UI & NOTIFIKASI
+        // ==========================================
+        function showToast(msg) {
+            const toast = document.getElementById('toastBox');
+            toast.innerText = msg;
+            toast.classList.remove('opacity-0');
+            setTimeout(() => toast.classList.add('opacity-0'), 2200);
+        }
+
+        document.getElementById('startBtn').addEventListener('click', async () => {
+            await initAudio();
+            const overlay = document.getElementById('startOverlay');
+            overlay.classList.add('opacity-0', 'pointer-events-none');
+            createExplosion(canvas.width / 2, canvas.height / 2, '#00f3ff', 50);
+        });
+
+        // Toggle Auto-Beat
+        document.getElementById('arpToggleBtn').addEventListener('click', () => {
+            if (!isAudioStarted) return;
+            isArpPlaying = !isArpPlaying;
+            const statusEl = document.getElementById('arpStatus');
+            if (isArpPlaying) {
+                Tone.Transport.start();
+                beatLoop.start(0);
+                statusEl.innerText = 'ON';
+                statusEl.className = 'text-emerald-400';
+                showToast("Auto-Beat Cyberpunk Diaktifkan!");
+            } else {
+                beatLoop.stop();
+                Tone.Transport.stop();
+                statusEl.innerText = 'OFF';
+                statusEl.className = 'text-slate-500';
+                showToast("Auto-Beat Dimatikan.");
+            }
+        });
+
+        // Ganti Mode Visual
+        document.getElementById('visualModeBtn').addEventListener('click', () => {
+            visualMode = (visualMode + 1) % visualModeNames.length;
+            document.getElementById('visualModeText').innerText = `Mode: ${visualModeNames[visualMode]}`;
+            showToast(`Visualiser: ${visualModeNames[visualMode]}`);
+        });
+
+        // Ganti Jenis Gelombang Synth
+        document.getElementById('waveTypeBtn').addEventListener('click', () => {
+            if (!synth) return;
+            currentWaveIndex = (currentWaveIndex + 1) % waveTypes.length;
+            synth.set({ oscillator: { type: waveTypes[currentWaveIndex] } });
+            document.getElementById('waveTypeText').innerText = `Synth: ${waveNames[currentWaveIndex]}`;
+            showToast(`Karakter Suara: ${waveNames[currentWaveIndex]}`);
+        });
+
+        // Mulai animasi saat halaman selesai dimuat
+        window.onload = function () {
+            animate();
+        };
+    </script>
+</body>
+</html>
